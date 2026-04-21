@@ -1,0 +1,40 @@
+{
+  "_format": "hh3-sol-build-info-1",
+  "id": "solc-0_8_28-c4eb12eca03d8657a3bcef1ef7070700926adcdf",
+  "solcVersion": "0.8.28",
+  "solcLongVersion": "0.8.28+commit.7893614a",
+  "compilerType": "solc",
+  "userSourceNameMap": {
+    "contracts/NewsTracker.sol": "project/contracts/NewsTracker.sol"
+  },
+  "input": {
+    "language": "Solidity",
+    "settings": {
+      "evmVersion": "cancun",
+      "optimizer": {
+        "enabled": true,
+        "runs": 200
+      },
+      "outputSelection": {
+        "*": {
+          "": [
+            "ast"
+          ],
+          "*": [
+            "abi",
+            "evm.bytecode",
+            "evm.deployedBytecode",
+            "evm.methodIdentifiers",
+            "metadata"
+          ]
+        }
+      },
+      "remappings": []
+    },
+    "sources": {
+      "project/contracts/NewsTracker.sol": {
+        "content": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.19;\n\n/**\n * @title News Origin and Modification Tracker\n * @dev Immutable tracking of news origin and edit history without content moderation.\n */\ncontract NewsTracker {\n\n    // --- State Variables ---\n    uint256 public articleCount = 0;\n\n    // --- Structs ---\n    // Represents a single version of an article\n    struct Article {\n        uint256 id;\n        address publisher;\n        string contentHash; // The IPFS CID pointing to the actual text\n        uint256 timestamp;\n        uint256 originalArticleId; // 0 if it's the first version, otherwise links to the parent\n        bool isEdit;\n    }\n\n    // --- Mappings ---\n    // Maps an article ID to the Article details\n    mapping(uint256 => Article) public articles;\n    \n    // Maps an original Article ID to an array of all its version IDs (for tracking history)\n    mapping(uint256 => uint256[]) public articleHistory;\n\n    // --- Events ---\n    // Emitted when a brand new article is published\n    event ArticlePublished(\n        uint256 indexed id, \n        address indexed publisher, \n        string contentHash, \n        uint256 timestamp\n    );\n\n    // Emitted when an existing article is modified\n    event ArticleEdited(\n        uint256 indexed originalId, \n        uint256 indexed newId, \n        string newContentHash, \n        uint256 timestamp\n    );\n\n    // --- Modifiers ---\n    // Ensures only the original author can edit their article\n    modifier onlyPublisher(uint256 _articleId) {\n        require(articles[_articleId].publisher == msg.sender, \"Unauthorized: Only the original publisher can edit this article.\");\n        _;\n    }\n\n    // --- Functions ---\n\n    /**\n     * @dev Publishes a brand new article\n     * @param _contentHash The IPFS hash containing the article text\n     */\n    function publishArticle(string memory _contentHash) public {\n        require(bytes(_contentHash).length > 0, \"Content hash cannot be empty\");\n\n        articleCount++;\n        uint256 newId = articleCount;\n\n        // Create the new article in storage\n        articles[newId] = Article({\n            id: newId,\n            publisher: msg.sender,\n            contentHash: _contentHash,\n            timestamp: block.timestamp,\n            originalArticleId: 0, // 0 indicates it is the original\n            isEdit: false\n        });\n\n        // Initialize the history array with the original ID\n        articleHistory[newId].push(newId);\n\n        emit ArticlePublished(newId, msg.sender, _contentHash, block.timestamp);\n    }\n\n    /**\n     * @dev Modifies an existing article, keeping the old version intact\n     * @param _originalId The ID of the original article being edited\n     * @param _newContentHash The IPFS hash of the updated text\n     */\n    function editArticle(uint256 _originalId, string memory _newContentHash) public onlyPublisher(_originalId) {\n        require(articles[_originalId].id != 0, \"Article does not exist\");\n        require(!articles[_originalId].isEdit, \"Must reference the original article ID, not an edit ID\");\n        require(bytes(_newContentHash).length > 0, \"New content hash cannot be empty\");\n\n        articleCount++;\n        uint256 newEditId = articleCount;\n\n        // Create the new version\n        articles[newEditId] = Article({\n            id: newEditId,\n            publisher: msg.sender,\n            contentHash: _newContentHash,\n            timestamp: block.timestamp,\n            originalArticleId: _originalId,\n            isEdit: true\n        });\n\n        // Add this new edit ID to the original article's history timeline\n        articleHistory[_originalId].push(newEditId);\n\n        emit ArticleEdited(_originalId, newEditId, _newContentHash, block.timestamp);\n    }\n\n    /**\n     * @dev Retrieves the entire version history timeline for an article\n     * @param _originalId The ID of the original article\n     * @return An array of article IDs representing the history (oldest to newest)\n     */\n    function getArticleHistory(uint256 _originalId) public view returns (uint256[] memory) {\n        return articleHistory[_originalId];\n    }\n    \n    /**\n     * @dev Fetches a single article's details\n     */\n    function getArticle(uint256 _id) public view returns (\n        uint256 id, \n        address publisher, \n        string memory contentHash, \n        uint256 timestamp, \n        uint256 originalArticleId, \n        bool isEdit\n    ) {\n        Article memory article = articles[_id];\n        return (article.id, article.publisher, article.contentHash, article.timestamp, article.originalArticleId, article.isEdit);\n    }\n}"
+      }
+    }
+  }
+}
